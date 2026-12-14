@@ -1,7 +1,11 @@
-# Runtime config, pairing token, chat/clipboard history, and transferred files
+# Runtime config, pairing token, TLS certs, chat/clipboard history, and transferred files
 config.json
 transfer_messages.json
 received/
+certs/
+*.pem
+*.key
+*.crt
 
 # Nested Android fork repository (managed separately at Lenkabv/HTTP-Shortcuts-cn)
 HTTP-Shortcuts/

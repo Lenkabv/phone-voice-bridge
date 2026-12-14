@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import http.client
 import io
 import json
 from pathlib import Path
+import ssl
 import sys
 import tempfile
 import threading
@@ -25,6 +27,7 @@ import autostart  # noqa: E402
 import network_utils  # noqa: E402
 import screen_capture  # noqa: E402
 import server as bridge_server  # noqa: E402
+import tls_utils  # noqa: E402
 import win_input  # noqa: E402
 
 
@@ -338,7 +341,17 @@ class TestBridgeServer(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         data = json.loads(raw.decode("utf-8"))
-        self.assertEqual(data, {"ok": True, "mode": "clipboard", "locked": False, "lock_title": ""})
+        self.assertEqual(
+            data,
+            {
+                "ok": True,
+                "mode": "clipboard",
+                "locked": False,
+                "lock_title": "",
+                "https": False,
+                "cert_sha256": "",
+            },
+        )
 
     def test_lock_unlock_and_refocus(self) -> None:
         headers = {
@@ -628,6 +641,89 @@ class TestBridgeServer(unittest.TestCase):
                 self.assertEqual(json.loads(s_raw2.decode("utf-8"))["messages"], [])
             finally:
                 srv.stop()
+
+    def test_https_server_and_restart_toggle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            cert_path = tmp_dir / "certs" / "server.crt"
+            key_path = tmp_dir / "certs" / "server.key"
+            srv = bridge_server.VoiceBridgeServer(
+                host="127.0.0.1",
+                port=0,
+                token="tls-token",
+                https_enabled=True,
+                cert_path=cert_path,
+                key_path=key_path,
+                messages_path=tmp_dir / "msgs.json",
+            )
+            port = srv.start()
+            try:
+                self.assertTrue(srv.https_enabled)
+                self.assertEqual(srv.scheme, "https")
+                self.assertRegex(srv.cert_fingerprint, r"^[0-9A-F]{64}$")
+
+                ctx = ssl._create_unverified_context()
+                conn = http.client.HTTPSConnection("127.0.0.1", port, timeout=5, context=ctx)
+                try:
+                    conn.request("GET", "/api/ping", headers={"X-Auth-Token": "tls-token"})
+                    resp = conn.getresponse()
+                    self.assertEqual(resp.status, 200)
+                    der_cert = conn.sock.getpeercert(binary_form=True)
+                    self.assertIsNotNone(der_cert)
+                    actual_fp = hashlib.sha256(der_cert).hexdigest().upper()
+                    self.assertEqual(actual_fp, srv.cert_fingerprint)
+                    payload = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(payload["ok"])
+                    self.assertTrue(payload["https"])
+                    self.assertEqual(payload["cert_sha256"], srv.cert_fingerprint)
+                finally:
+                    conn.close()
+
+                # Switch back to plain HTTP on the same port
+                new_port = srv.restart(https_enabled=False)
+                self.assertEqual(new_port, port)
+                self.assertFalse(srv.https_enabled)
+                self.assertEqual(srv.scheme, "http")
+                self.assertEqual(srv.cert_fingerprint, "")
+
+                conn_http = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                try:
+                    conn_http.request("GET", "/api/ping", headers={"X-Auth-Token": "tls-token"})
+                    resp_http = conn_http.getresponse()
+                    self.assertEqual(resp_http.status, 200)
+                    payload_http = json.loads(resp_http.read().decode("utf-8"))
+                    self.assertFalse(payload_http["https"])
+                    self.assertEqual(payload_http["cert_sha256"], "")
+                finally:
+                    conn_http.close()
+            finally:
+                srv.stop()
+
+
+class TestTlsUtils(unittest.TestCase):
+    def test_generate_and_reuse_self_signed_cert(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            cert_path = tmp_dir / "certs" / "server.crt"
+            key_path = tmp_dir / "certs" / "server.key"
+
+            c1, k1, fp1 = tls_utils.ensure_self_signed_cert(
+                cert_path=cert_path,
+                key_path=key_path,
+                extra_ips=["192.168.43.10", "not-an-ip", "192.168.43.10"],
+            )
+            self.assertTrue(c1.is_file())
+            self.assertTrue(k1.is_file())
+            self.assertRegex(fp1, r"^[0-9A-F]{64}$")
+            self.assertEqual(tls_utils.get_cert_sha256(c1), fp1)
+
+            c2, k2, fp2 = tls_utils.ensure_self_signed_cert(
+                cert_path=cert_path,
+                key_path=key_path,
+            )
+            self.assertEqual(c1, c2)
+            self.assertEqual(k1, k2)
+            self.assertEqual(fp1, fp2)
 
 
 class TestAutostart(unittest.TestCase):

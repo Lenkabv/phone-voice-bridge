@@ -119,11 +119,12 @@ def run_check() -> int:
     return 0
 
 
-def run_headless(port_override: int | None = None) -> int:
+def run_headless(port_override: int | None = None, https_override: bool = False) -> int:
     """Run the bridge in console mode with ASCII QR code."""
     cfg = bridge_server.load_config(CONFIG_PATH)
     desired_port = port_override if port_override is not None else int(cfg["port"])
     port = resolve_listen_port(desired_port)
+    use_https = bool(https_override or cfg.get("https_enabled", False))
 
     def on_event(kind: str, payload: dict[str, Any]) -> None:
         ts = datetime.now().strftime("%H:%M:%S")
@@ -154,20 +155,26 @@ def run_headless(port_override: int | None = None) -> int:
         shared_files=cfg["shared_files"],
         latest_apk_auto=cfg["latest_apk_auto"],
         messages_path=bridge_server.DEFAULT_MESSAGES_PATH,
+        https_enabled=use_https,
     )
     bound_port = srv.start()
 
     interfaces = network_utils.list_network_interfaces()
     primary_ip = interfaces[0]["ip"] if interfaces else "127.0.0.1"
-    url = f"http://{primary_ip}:{bound_port}/?token={srv.token}"
+    scheme = srv.scheme
+    pin_suffix = f"&pin={srv.cert_fingerprint}" if srv.https_enabled and srv.cert_fingerprint else ""
+    url = f"{scheme}://{primary_ip}:{bound_port}/?token={srv.token}{pin_suffix}"
 
     print("=" * 56)
-    print(f"Phone Voice Bridge 已启动 (端口 {bound_port}, 模式: {srv.mode})")
+    proto_label = "HTTPS 已加密" if srv.https_enabled else "HTTP"
+    print(f"Phone Voice Bridge 已启动 ({proto_label}, 端口 {bound_port}, 模式: {srv.mode})")
+    if srv.https_enabled and srv.cert_fingerprint:
+        print(f"证书 SHA-256 指纹: {srv.cert_fingerprint}")
     print(f"手机浏览器打开或扫码: {url}")
     if len(interfaces) > 1:
         print("其他可用地址:")
         for item in interfaces[1:]:
-            print(f"  - {format_interface_label(item)}: http://{item['ip']}:{bound_port}/?token={srv.token}")
+            print(f"  - {format_interface_label(item)}: {scheme}://{item['ip']}:{bound_port}/?token={srv.token}{pin_suffix}")
     print("=" * 56)
 
     qr = qrcode.QRCode(border=1)
@@ -189,7 +196,12 @@ def run_headless(port_override: int | None = None) -> int:
 class VoiceBridgeApp:
     """Tkinter desktop window for pairing, QR display, and activity monitoring."""
 
-    def __init__(self, port_override: int | None = None, start_minimized: bool = False) -> None:
+    def __init__(
+        self,
+        port_override: int | None = None,
+        start_minimized: bool = False,
+        https_override: bool = False,
+    ) -> None:
         import tkinter as tk
         from tkinter import filedialog, messagebox, scrolledtext, ttk
 
@@ -201,6 +213,7 @@ class VoiceBridgeApp:
         self.cfg = bridge_server.load_config(CONFIG_PATH)
         desired_port = port_override if port_override is not None else int(self.cfg["port"])
         listen_port = resolve_listen_port(desired_port)
+        use_https = bool(https_override or self.cfg.get("https_enabled", False))
 
         self.event_queue: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue()
         self.srv = bridge_server.VoiceBridgeServer(
@@ -213,13 +226,14 @@ class VoiceBridgeApp:
             shared_files=self.cfg["shared_files"],
             latest_apk_auto=self.cfg["latest_apk_auto"],
             messages_path=bridge_server.DEFAULT_MESSAGES_PATH,
+            https_enabled=use_https,
         )
         self.bound_port = self.srv.start()
 
         self.root = tk.Tk()
         self.root.title("手机语音上屏与互传工具 (Phone Voice Bridge)")
-        self.root.geometry("540x790")
-        self.root.minsize(500, 690)
+        self.root.geometry("540x810")
+        self.root.minsize(500, 710)
 
         self.interfaces: list[dict[str, Any]] = []
         self.qr_photo: ImageTk.PhotoImage | None = None
@@ -229,12 +243,13 @@ class VoiceBridgeApp:
         self._shared_entries: list[dict[str, Any]] = []
         self._last_msg_signature = ""
 
-        self.status_var = tk.StringVar(value=f"运行中  端口 :{self.bound_port}")
+        self.status_var = tk.StringVar(value=self._format_status_text())
         self.conn_var = tk.StringVar(value="最近连接: 暂无  |  累计上屏: 0 条")
         self.lock_var = tk.StringVar(value="输入框锁定: 未锁定（可在手机端点「📌 锁定框」锁定鼠标所在聊天框）")
         self.iface_var = tk.StringVar()
         self.url_var = tk.StringVar()
         self.mode_var = tk.StringVar(value=self.cfg["mode"])
+        self.https_var = tk.BooleanVar(value=self.srv.https_enabled)
         self.autostart_var = tk.BooleanVar(value=autostart.is_autostart_enabled())
         self.receive_dir_var = tk.StringVar(value=str(self.srv.receive_dir))
         self.auto_apk_var = tk.BooleanVar(value=self.srv.latest_apk_auto)
@@ -243,7 +258,8 @@ class VoiceBridgeApp:
         self._build_ui(scrolledtext)
         self._refresh_interfaces()
         self._refresh_transfer_ui()
-        self._append_log(f"服务已启动，监听 0.0.0.0:{self.bound_port}")
+        proto_note = "HTTPS 已加密" if self.srv.https_enabled else "HTTP"
+        self._append_log(f"服务已启动 ({proto_note})，监听 0.0.0.0:{self.bound_port}")
 
         if start_minimized:
             self.root.iconify()
@@ -361,10 +377,16 @@ class VoiceBridgeApp:
         ttk.Separator(mode_frame, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(6, 6))
         ttk.Checkbutton(
             mode_frame,
+            text="🔒 启用局域网 HTTPS 加密传输（防公共 Wi-Fi 抓包，配合定制版 App 自动校验指纹）",
+            variable=self.https_var,
+            command=self._on_https_toggle,
+        ).pack(anchor=tk.W)
+        ttk.Checkbutton(
+            mode_frame,
             text="开机自动启动（启动后最小化到任务栏）",
             variable=self.autostart_var,
             command=self._on_autostart_toggle,
-        ).pack(anchor=tk.W)
+        ).pack(anchor=tk.W, pady=(2, 0))
 
         # 5. Activity log
         log_frame = ttk.LabelFrame(main_tab, text="最近动态", padding=(8, 6))
@@ -532,9 +554,20 @@ class VoiceBridgeApp:
                 return str(item["ip"])
         return str(self.interfaces[0]["ip"])
 
+    def _format_status_text(self) -> str:
+        if self.srv.https_enabled:
+            return f"🔒 HTTPS 已加密  端口 :{self.bound_port}"
+        return f"运行中 (HTTP)  端口 :{self.bound_port}"
+
+    def _build_url(self, ip: str) -> str:
+        base = f"{self.srv.scheme}://{ip}:{self.bound_port}/?token={self.srv.token}"
+        if self.srv.https_enabled and self.srv.cert_fingerprint:
+            return f"{base}&pin={self.srv.cert_fingerprint}"
+        return base
+
     def _update_qr(self) -> None:
         ip = self._selected_ip()
-        url = f"http://{ip}:{self.bound_port}/?token={self.srv.token}"
+        url = self._build_url(ip)
         self.url_var.set(url)
         pil_img = build_qr_pil_image(url, size=240)
         self.qr_photo = ImageTk.PhotoImage(pil_img, master=self.root)
@@ -561,6 +594,30 @@ class VoiceBridgeApp:
         bridge_server.save_config(self.cfg, CONFIG_PATH)
         self._append_log(f"上屏模式已切换为: {mode}")
 
+    def _on_https_toggle(self) -> None:
+        enabled = bool(self.https_var.get())
+        try:
+            self.bound_port = self.srv.restart(https_enabled=enabled)
+        except Exception as exc:
+            self.https_var.set(not enabled)
+            self.messagebox.showerror(
+                "HTTPS 切换失败",
+                f"无法启用/切换局域网 HTTPS 服务：\n{exc}",
+                parent=self.root,
+            )
+            return
+
+        self.cfg["https_enabled"] = enabled
+        bridge_server.save_config(self.cfg, CONFIG_PATH)
+        self.status_var.set(self._format_status_text())
+        self._update_qr()
+        if enabled:
+            fp = self.srv.cert_fingerprint
+            short_fp = f"{fp[:8]}...{fp[-8:]}" if len(fp) >= 16 else fp
+            self._append_log(f"已切换为 🔒 HTTPS 加密模式（指纹 {short_fp}），请复制新链接到手机 App")
+        else:
+            self._append_log("已切换回普通 HTTP 模式")
+
     def _on_autostart_toggle(self) -> None:
         enabled = bool(self.autostart_var.get())
         try:
@@ -581,12 +638,13 @@ class VoiceBridgeApp:
         tk = self.tk
         ttk = self.ttk
         ip = self._selected_ip()
-        base = f"http://{ip}:{self.bound_port}"
+        scheme = self.srv.scheme
+        base = f"{scheme}://{ip}:{self.bound_port}"
         token = self.srv.token
 
         win = tk.Toplevel(self.root)
         win.title("悬浮球快捷接口 (MacroDroid / HTTP Shortcuts)")
-        win.geometry("540x330")
+        win.geometry("560x400" if self.srv.https_enabled else "540x330")
         win.resizable(False, False)
         win.transient(self.root)
 
@@ -604,6 +662,10 @@ class VoiceBridgeApp:
             ("2. 全屏截屏图片接口（适合悬浮球顶层看图）", f"{base}/api/screen?scope=full&token={token}"),
             ("3. 实时看屏网页（适合独立看图+回车）", f"{base}/viewer?token={token}"),
         ]
+        if self.srv.https_enabled and self.srv.cert_fingerprint:
+            entries.append(
+                ("4. 证书 SHA-256 指纹（用于 HTTPS 证书校验）", self.srv.cert_fingerprint),
+            )
 
         def copy_text(val: str, label: str) -> None:
             self.root.clipboard_clear()
@@ -793,6 +855,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Phone Voice Bridge - 手机语音上屏工具")
     parser.add_argument("--headless", action="store_true", help="无界面模式（终端输出二维码）")
     parser.add_argument("--port", type=int, default=None, help="指定监听端口（默认 8765）")
+    parser.add_argument("--https", action="store_true", help="启用自签名 HTTPS 加密传输")
     parser.add_argument("--minimized", action="store_true", help="启动后自动最小化到任务栏")
     parser.add_argument("--check", action="store_true", help="运行自检并退出")
     return parser.parse_args(argv)
@@ -803,8 +866,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         return run_check()
     if args.headless:
-        return run_headless(port_override=args.port)
-    app = VoiceBridgeApp(port_override=args.port, start_minimized=args.minimized)
+        return run_headless(port_override=args.port, https_override=args.https)
+    app = VoiceBridgeApp(
+        port_override=args.port,
+        start_minimized=args.minimized,
+        https_override=args.https,
+    )
     return app.run()
 
 

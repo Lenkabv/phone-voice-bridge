@@ -11,12 +11,15 @@ import mimetypes
 from pathlib import Path
 import re
 import secrets
+import ssl
 import threading
 import time
 from typing import Any, Callable
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+import network_utils
 import screen_capture
+import tls_utils
 import win_input
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -90,6 +93,7 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
         "receive_dir": str(DEFAULT_RECEIVE_DIR),
         "shared_files": [],
         "latest_apk_auto": True,
+        "https_enabled": False,
     }
     if config_path.exists():
         try:
@@ -101,6 +105,7 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
                 raw_receive_dir = raw.get("receive_dir")
                 raw_shared = raw.get("shared_files")
                 raw_auto_apk = raw.get("latest_apk_auto")
+                raw_https = raw.get("https_enabled")
                 if token:
                     defaults["token"] = token
                 if isinstance(port, int) and 1 <= port <= 65535:
@@ -117,6 +122,8 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
                     ]
                 if isinstance(raw_auto_apk, bool):
                     defaults["latest_apk_auto"] = raw_auto_apk
+                if isinstance(raw_https, bool):
+                    defaults["https_enabled"] = raw_https
 
                 if (
                     token == defaults["token"]
@@ -125,6 +132,7 @@ def load_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
                     and raw_receive_dir == defaults["receive_dir"]
                     and raw_shared == defaults["shared_files"]
                     and raw_auto_apk == defaults["latest_apk_auto"]
+                    and raw_https == defaults["https_enabled"]
                 ):
                     return defaults
         except (OSError, ValueError):
@@ -150,6 +158,12 @@ class _BridgeHTTPServer(ThreadingHTTPServer):
     def __init__(self, server_address: tuple[str, int], bridge: "VoiceBridgeServer") -> None:
         self.bridge = bridge
         super().__init__(server_address, _BridgeRequestHandler)
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (ssl.SSLError, ConnectionResetError, BrokenPipeError, TimeoutError, EOFError)):
+            return
+        super().handle_error(request, client_address)
 
 
 class _BridgeRequestHandler(BaseHTTPRequestHandler):
@@ -307,6 +321,8 @@ class _BridgeRequestHandler(BaseHTTPRequestHandler):
                     "mode": bridge.mode,
                     "locked": target is not None,
                     "lock_title": target["title"] if target else "",
+                    "https": bridge.https_enabled,
+                    "cert_sha256": bridge.cert_fingerprint,
                 },
             )
             return
@@ -659,6 +675,9 @@ class VoiceBridgeServer:
         latest_apk_auto: bool = True,
         latest_apk_candidates: tuple[Path, ...] = DEFAULT_LATEST_APK_CANDIDATES,
         messages_path: Path | None = None,
+        https_enabled: bool = False,
+        cert_path: Path = tls_utils.DEFAULT_CERT_PATH,
+        key_path: Path = tls_utils.DEFAULT_KEY_PATH,
     ) -> None:
         if mode not in VALID_MODES:
             raise ValueError(f"Unsupported mode: {mode}")
@@ -687,6 +706,10 @@ class VoiceBridgeServer:
                 fid = self._make_file_id(p)
                 self._shared_files[fid] = p
         self._messages: list[dict[str, Any]] = self._load_messages()
+        self._https_enabled = bool(https_enabled)
+        self._cert_path = Path(cert_path)
+        self._key_path = Path(key_path)
+        self._cert_fingerprint = ""
         self._httpd: _BridgeHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -933,6 +956,8 @@ class VoiceBridgeServer:
             "shared_files": shared_public,
             "received_files": self.list_received_files(),
             "messages": self.list_messages(),
+            "https": self.https_enabled,
+            "cert_sha256": self.cert_fingerprint,
         }
 
     @property
@@ -972,6 +997,20 @@ class VoiceBridgeServer:
             self._mode = value
 
     @property
+    def https_enabled(self) -> bool:
+        with self._lock:
+            return self._https_enabled
+
+    @property
+    def scheme(self) -> str:
+        return "https" if self.https_enabled else "http"
+
+    @property
+    def cert_fingerprint(self) -> str:
+        with self._lock:
+            return self._cert_fingerprint
+
+    @property
     def port(self) -> int:
         if self._httpd is not None:
             return int(self._httpd.server_address[1])
@@ -985,10 +1024,30 @@ class VoiceBridgeServer:
                 pass
 
     def start(self) -> int:
-        """Start the HTTP server in a daemon thread and return the bound port."""
+        """Start the HTTP/HTTPS server in a daemon thread and return the bound port."""
         if self._httpd is not None:
             return self.port
-        self._httpd = _BridgeHTTPServer((self.host, self.requested_port), self)
+        httpd = _BridgeHTTPServer((self.host, self.requested_port), self)
+        try:
+            if self.https_enabled:
+                extra_ips = [item.get("ip", "") for item in network_utils.list_network_interfaces()]
+                cert_file, key_file, fp = tls_utils.ensure_self_signed_cert(
+                    cert_path=self._cert_path,
+                    key_path=self._key_path,
+                    extra_ips=extra_ips,
+                )
+                ssl_ctx = tls_utils.build_ssl_context(cert_file, key_file)
+                httpd.socket = ssl_ctx.wrap_socket(httpd.socket, server_side=True)
+                with self._lock:
+                    self._cert_fingerprint = fp
+            else:
+                with self._lock:
+                    self._cert_fingerprint = ""
+        except Exception:
+            httpd.server_close()
+            raise
+
+        self._httpd = httpd
         self._thread = threading.Thread(
             target=self._httpd.serve_forever,
             name="PhoneVoiceBridgeHTTP",
@@ -996,6 +1055,17 @@ class VoiceBridgeServer:
         )
         self._thread.start()
         return self.port
+
+    def restart(self, https_enabled: bool | None = None) -> int:
+        """Restart the server in place, optionally toggling HTTPS while keeping runtime state."""
+        bound_port = self.port
+        self.stop()
+        if bound_port > 0:
+            self.requested_port = bound_port
+        if https_enabled is not None:
+            with self._lock:
+                self._https_enabled = bool(https_enabled)
+        return self.start()
 
     def stop(self) -> None:
         """Shut down the HTTP server and wait briefly for its thread."""
