@@ -26,6 +26,7 @@ DEFAULT_VIEWER_PATH = BASE_DIR / "static" / "viewer.html"
 DEFAULT_RECEIVE_DIR = BASE_DIR / "received"
 DEFAULT_MESSAGES_PATH = BASE_DIR / "transfer_messages.json"
 DEFAULT_LATEST_APK_CANDIDATES = (
+    BASE_DIR / "HTTP-Shortcuts" / "HTTPShortcuts" / "app" / "build" / "outputs" / "apk" / "release" / "app-arm64-v8a-release.apk",
     BASE_DIR / "HTTP-Shortcuts" / "HTTPShortcuts" / "app" / "build" / "outputs" / "apk" / "debug" / "app-arm64-v8a-debug.apk",
     BASE_DIR / "HTTP-Shortcuts" / "HTTPShortcuts" / "app" / "build" / "outputs" / "apk" / "debug" / "app-universal-debug.apk",
 )

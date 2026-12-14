@@ -44,7 +44,7 @@
 
 ### 第 2 步：在 Android 手机安装定制版 App
 
-1. 前往 **[HTTP-Shortcuts-cn Releases](https://github.com/Lenkabv/HTTP-Shortcuts-cn/releases)** 下载最新的 `app-arm64-v8a-debug.apk`（适配现代 64 位 Android 手机）。
+1. 前往 **[HTTP-Shortcuts-cn Releases](https://github.com/Lenkabv/HTTP-Shortcuts-cn/releases)** 下载最新的 `HTTP-Shortcuts-cn-v1.0.0-arm64.apk`（正式签名压缩版，适配现代 64 位 Android 手机；包名为 `ch.rmy.android.http_shortcuts.cn`，可与原版共存）。
 2. 安装 APK（系统提示“安装未知应用”时点击允许即可）。
 
 ---
