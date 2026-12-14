@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=3" />
+  <title>电脑画面速览</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      overflow: hidden;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    .viewer-app {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    }
+
+    .top-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      background: rgba(15, 23, 42, 0.96);
+    }
+
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button {
+      border: none;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .pill-btn {
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .pill-btn.active {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #2563eb;
+    }
+
+    .switch-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+
+    .switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      appearance: none;
+      background: #334155;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin: 0;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.2s;
+    }
+
+    .switch:checked {
+      background: #10b981;
+    }
+
+    .switch:checked::after {
+      transform: translateX(16px);
+    }
+
+    .token-bar {
+      display: none;
+      padding: 8px 12px;
+      gap: 8px;
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+      align-items: center;
+    }
+
+    .token-bar.visible {
+      display: flex;
+    }
+
+    .token-input {
+      flex: 1;
+      min-width: 140px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 14px;
+    }
+
+    .stage {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      touch-action: pan-x pan-y pinch-zoom;
+    }
+
+    #viewerImg {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+      cursor: zoom-in;
+    }
+
+    #viewerImg.zoomed {
+      max-width: none;
+      max-height: none;
+      width: 200%;
+      cursor: zoom-out;
+    }
+
+    .bottom-bar {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 12px 12px;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      background: rgba(15, 23, 42, 0.96);
+    }
+
+    .meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 8px;
+    }
+
+    .btn-undo {
+      height: 46px;
+      border-radius: 12px;
+      background: rgba(245, 158, 11, 0.18);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      font-size: 15px;
+    }
+
+    .btn-enter {
+      height: 46px;
+      border-radius: 12px;
+      background: #10b981;
+      color: #ffffff;
+      font-size: 16px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 84px;
+      transform: translateX(-50%) translateY(10px);
+      background: rgba(30, 41, 59, 0.95);
+      color: #ffffff;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <main class="viewer-app">
+    <header class="top-bar">
+      <div class="group">
+        <span style="font-size: 14px; font-weight: 600;">电脑全屏画面</span>
+      </div>
+      <div class="group">
+        <label class="switch-label">
+          <input id="autoToggle" class="switch" type="checkbox" checked />
+          <span>自动 1.5s</span>
+        </label>
+        <button id="refreshBtn" class="pill-btn" type="button">🔄 刷新</button>
+      </div>
+    </header>
+
+    <section id="tokenBar" class="token-bar">
+      <input id="tokenInput" class="token-input" type="text" placeholder="输入配对码 (Token)" autocomplete="off" />
+      <button id="saveTokenBtn" class="pill-btn active" type="button">保存</button>
+    </section>
+
+    <div id="stage" class="stage">
+      <img id="viewerImg" alt="电脑屏幕画面" />
+    </div>
+
+    <footer class="bottom-bar">
+      <div class="meta-row">
+        <span id="viewerMeta">加载中...</span>
+        <span>点图可两倍放大/还原</span>
+      </div>
+      <div class="action-row">
+        <button id="undoBtn" class="btn-undo" type="button">↶ 撤回</button>
+        <button id="enterBtn" class="btn-enter" type="button">↵ 回车发送</button>
+      </div>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const TOKEN_KEY = "pvb_token";
+      const tokenBar = document.getElementById("tokenBar");
+      const tokenInput = document.getElementById("tokenInput");
+      const saveTokenBtn = document.getElementById("saveTokenBtn");
+      const viewerImg = document.getElementById("viewerImg");
+      const viewerMeta = document.getElementById("viewerMeta");
+      const autoToggle = document.getElementById("autoToggle");
+      const refreshBtn = document.getElementById("refreshBtn");
+      const undoBtn = document.getElementById("undoBtn");
+      const enterBtn = document.getElementById("enterBtn");
+      const toastEl = document.getElementById("toast");
+
+      let timer = null;
+      let fetching = false;
+      let objUrl = null;
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
+      }
+
+      function initToken() {
+        const params = new URLSearchParams(window.location.search);
+        const urlToken = params.get("token");
+        if (urlToken) {
+          localStorage.setItem(TOKEN_KEY, urlToken.trim());
+          params.delete("token");
+          const q = params.toString();
+          window.history.replaceState(null, "", window.location.pathname + (q ? "?" + q : ""));
+        }
+        tokenBar.classList.toggle("visible", !getToken());
+      }
+
+      function getToken() {
+        return (localStorage.getItem(TOKEN_KEY) || "").trim();
+      }
+
+      function stopLoop() {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      }
+
+      async function fetchFrame() {
+        if (fetching || document.visibilityState !== "visible") {
+          return;
+        }
+        const token = getToken();
+        if (!token) {
+          tokenBar.classList.add("visible");
+          viewerMeta.textContent = "缺少配对码";
+          return;
+        }
+        fetching = true;
+        viewerMeta.textContent = "正在刷新...";
+        const t0 = Date.now();
+        try {
+          const resp = await fetch("/api/screen?scope=full", {
+            method: "GET",
+            headers: { "X-Auth-Token": token },
+          });
+          if (resp.status === 401) {
+            tokenBar.classList.add("visible");
+            throw new Error("配对码无效");
+          }
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          const blob = await resp.blob();
+          const nextUrl = URL.createObjectURL(blob);
+          const prevUrl = objUrl;
+          objUrl = nextUrl;
+          viewerImg.src = nextUrl;
+          if (prevUrl) {
+            URL.revokeObjectURL(prevUrl);
+          }
+          const kb = Math.max(1, Math.round(blob.size / 1024));
+          viewerMeta.textContent = `${kb} KB · ${Date.now() - t0}ms`;
+        } catch (err) {
+          viewerMeta.textContent = err.message || "加载失败";
+        } finally {
+          fetching = false;
+          if (autoToggle.checked && document.visibilityState === "visible") {
+            stopLoop();
+            timer = setTimeout(fetchFrame, 1500);
+          }
+        }
+      }
+
+      async function sendAction(action) {
+        const token = getToken();
+        if (!token) {
+          tokenBar.classList.add("visible");
+          showToast("缺少配对码");
+          return;
+        }
+        try {
+          const resp = await fetch("/api/action", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Auth-Token": token,
+            },
+            body: JSON.stringify({ action }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+          }
+          showToast(action === "enter" ? "已发送回车 ↵" : "已撤回 ↶");
+        } catch (err) {
+          showToast(err.message || "操作失败");
+        }
+      }
+
+      saveTokenBtn.addEventListener("click", () => {
+        const v = tokenInput.value.trim();
+        if (!v) return;
+        localStorage.setItem(TOKEN_KEY, v);
+        tokenInput.value = "";
+        tokenBar.classList.remove("visible");
+        fetchFrame();
+      });
+
+      viewerImg.addEventListener("click", () => viewerImg.classList.toggle("zoomed"));
+      refreshBtn.addEventListener("click", () => {
+        stopLoop();
+        fetchFrame();
+      });
+      autoToggle.addEventListener("change", () => {
+        if (autoToggle.checked) {
+          stopLoop();
+          fetchFrame();
+        } else {
+          stopLoop();
+        }
+      });
+
+      undoBtn.addEventListener("click", () => sendAction("undo"));
+      enterBtn.addEventListener("click", () => sendAction("enter"));
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && autoToggle.checked) {
+          stopLoop();
+          fetchFrame();
+        } else {
+          stopLoop();
+        }
+      });
+      window.addEventListener("pagehide", stopLoop);
+
+      initToken();
+      fetchFrame();
+    })();
+  </script>
+</body>
+</html>

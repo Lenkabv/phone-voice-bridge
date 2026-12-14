@@ -1,0 +1,20 @@
+# Runtime config, pairing token, chat/clipboard history, and transferred files
+config.json
+transfer_messages.json
+received/
+
+# Nested Android fork repository (managed separately at Lenkabv/HTTP-Shortcuts-cn)
+HTTP-Shortcuts/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# OS / IDE / logs
+.DS_Store
+Thumbs.db
+*.log

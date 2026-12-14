@@ -1,0 +1,2102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content" />
+  <title>手机语音上屏</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --app-height: 100%;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-text: #ffffff;
+      --accent: #059669;
+      --accent-text: #ffffff;
+      --secondary-bg: #eef2ff;
+      --secondary-text: #1e40af;
+      --chip-bg: #f3f4f6;
+      --danger: #dc2626;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+      --key-muted-bg: #f1f5f9;
+      --key-muted-text: #475569;
+      --key-muted-border: #e2e8f0;
+      --key-warn-bg: #fef3c7;
+      --key-warn-text: #b45309;
+      --key-warn-border: #fde68a;
+      --key-neutral-bg: #eef2ff;
+      --key-neutral-text: #3730a3;
+      --key-neutral-border: #c7d2fe;
+      --key-enter-bg: #dbeafe;
+      --key-enter-text: #1d4ed8;
+      --key-enter-border: #93c5fd;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #334155;
+        --primary: #3b82f6;
+        --primary-hover: #2563eb;
+        --accent: #10b981;
+        --secondary-bg: #1e3a5f;
+        --secondary-text: #bfdbfe;
+        --chip-bg: #0f172a;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+        --key-muted-bg: #0f172a;
+        --key-muted-text: #cbd5e1;
+        --key-muted-border: #334155;
+        --key-warn-bg: rgba(245, 158, 11, 0.16);
+        --key-warn-text: #fbbf24;
+        --key-warn-border: rgba(245, 158, 11, 0.32);
+        --key-neutral-bg: rgba(99, 102, 241, 0.16);
+        --key-neutral-text: #c7d2fe;
+        --key-neutral-border: rgba(129, 140, 248, 0.32);
+        --key-enter-bg: rgba(59, 130, 246, 0.22);
+        --key-enter-text: #93c5fd;
+        --key-enter-border: rgba(96, 165, 250, 0.42);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: var(--app-height, 100%);
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    .app {
+      height: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+    }
+
+    .status-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.2s ease;
+    }
+
+    .dot.ok {
+      background: #10b981;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+    }
+
+    .dot.err {
+      background: var(--danger);
+      box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.2);
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--chip-bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .lock-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--chip-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      line-height: 1.2;
+    }
+
+    .lock-pill.locked {
+      background: var(--key-enter-bg);
+      color: var(--key-enter-text);
+      border-color: var(--key-enter-border);
+    }
+
+    .main-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overscroll-behavior: contain;
+    }
+
+    .composer-wrap {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .input-spacer {
+      padding: 2px 4px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      transition: opacity 0.16s ease;
+    }
+
+    .spacer-hint {
+      font-size: 12px;
+      color: var(--muted);
+      opacity: 0.9;
+      user-select: none;
+    }
+
+    body.typing-mode .input-spacer {
+      opacity: 0.65;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .token-box {
+      display: none;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .token-box.visible {
+      display: flex;
+    }
+
+    .token-input {
+      flex: 1;
+      min-width: 160px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 15px;
+    }
+
+    textarea#voiceInput {
+      width: 100%;
+      min-height: 92px;
+      height: 112px;
+      max-height: 28dvh;
+      resize: none;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 17px;
+      line-height: 1.5;
+      outline: none;
+      font-family: inherit;
+    }
+
+    textarea#voiceInput:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+    }
+
+    .keyboard-dock {
+      flex-shrink: 0;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+      z-index: 20;
+    }
+
+    .countdown-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--secondary-bg);
+      color: var(--secondary-text);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .countdown-bar.active {
+      display: flex;
+    }
+
+    .ime-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    button {
+      border: none;
+      border-radius: 12px;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, filter 0.12s ease, opacity 0.15s ease;
+      user-select: none;
+    }
+
+    button:active {
+      transform: translateY(1px) scale(0.98);
+      filter: brightness(0.96);
+    }
+
+    .ime-key {
+      height: 38px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: 1px solid transparent;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
+      padding: 0 4px;
+    }
+
+    .ime-key .key-icon {
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .ime-key-muted {
+      background: var(--key-muted-bg);
+      color: var(--key-muted-text);
+      border-color: var(--key-muted-border);
+    }
+
+    .ime-key-warn {
+      background: var(--key-warn-bg);
+      color: var(--key-warn-text);
+      border-color: var(--key-warn-border);
+    }
+
+    .ime-key-neutral {
+      background: var(--key-neutral-bg);
+      color: var(--key-neutral-text);
+      border-color: var(--key-neutral-border);
+    }
+
+    .ime-key-enter {
+      background: var(--key-enter-bg);
+      color: var(--key-enter-text);
+      border-color: var(--key-enter-border);
+    }
+
+    .primary-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-text);
+      height: 44px;
+      padding: 0 12px;
+      font-size: 15px;
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: var(--accent-text);
+      height: 44px;
+      padding: 0 12px;
+      font-size: 15px;
+    }
+
+    .btn-small {
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .auto-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .auto-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .preview-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--secondary-bg);
+      color: var(--secondary-text);
+      border: 1px solid var(--key-neutral-border);
+      flex-shrink: 0;
+    }
+
+    .preview-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 23, 42, 0.94);
+      color: #f8fafc;
+      flex-direction: column;
+      padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+    }
+
+    .preview-modal.open {
+      display: flex;
+    }
+
+    .preview-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      gap: 8px;
+    }
+
+    .scope-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .scope-btn {
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .scope-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    .preview-close-btn {
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+
+    .preview-stage {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      touch-action: pan-x pan-y pinch-zoom;
+    }
+
+    .preview-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+      cursor: zoom-in;
+      transition: transform 0.18s ease;
+    }
+
+    .preview-img.zoomed {
+      max-width: none;
+      max-height: none;
+      width: 200%;
+      cursor: zoom-out;
+    }
+
+    .preview-footer {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      gap: 10px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .preview-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .switch-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .switch {
+      position: relative;
+      width: 42px;
+      height: 22px;
+      appearance: none;
+      background: var(--border);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin: 0;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.2s;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+
+    .switch:checked {
+      background: var(--accent);
+    }
+
+    .switch:checked::after {
+      transform: translateX(20px);
+    }
+
+    .auto-options {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    select {
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .history-card {
+      flex: 1;
+      min-height: 84px;
+    }
+
+    .history-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .history-item {
+      text-align: left;
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-weight: 400;
+      font-size: 14px;
+      line-height: 1.4;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .history-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .history-tag {
+      font-size: 12px;
+      color: var(--primary);
+      flex-shrink: 0;
+      font-weight: 600;
+    }
+
+    .empty-hint {
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+      padding: 4px 0;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 120px;
+      transform: translateX(-50%) translateY(12px);
+      background: rgba(17, 24, 39, 0.92);
+      color: #ffffff;
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 100;
+      max-width: 90vw;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .nav-tabs {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-tab {
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .nav-tab.active {
+      background: var(--primary);
+      color: var(--primary-text);
+      border-color: var(--primary);
+    }
+
+    .composer-dock {
+      flex-shrink: 0;
+      padding: 6px 12px 8px;
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+    }
+
+    body.transfer-mode .main-scroll,
+    body.transfer-mode .composer-dock,
+    body.transfer-mode .keyboard-dock {
+      display: none !important;
+    }
+
+    .transfer-panel {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+    }
+
+    body.transfer-mode .transfer-panel {
+      display: flex;
+    }
+
+    .transfer-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overscroll-behavior: contain;
+    }
+
+    .section-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .path-text {
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-all;
+      line-height: 1.4;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .file-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .file-name {
+      font-size: 13px;
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    .file-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .apk-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #059669;
+      margin-right: 4px;
+    }
+
+    .btn-download {
+      flex-shrink: 0;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: var(--primary);
+      color: var(--primary-text);
+    }
+
+    .btn-download.apk {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .upload-btn {
+      width: 100%;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--secondary-bg);
+      color: var(--secondary-text);
+      font-size: 13px;
+      border: 1px solid var(--border);
+    }
+
+    .progress-note {
+      display: none;
+      font-size: 12px;
+      color: var(--primary);
+      background: var(--secondary-bg);
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+
+    .progress-note.visible {
+      display: block;
+    }
+
+    .msg-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 42dvh;
+      overflow-y: auto;
+    }
+
+    .msg-bubble {
+      max-width: 88%;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      align-self: flex-start;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .msg-bubble.phone {
+      align-self: flex-end;
+      background: var(--secondary-bg);
+      border-color: var(--key-enter-border);
+    }
+
+    .msg-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .msg-text {
+      font-size: 13px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-mini {
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 7px;
+      background: var(--chip-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .chat-dock {
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    }
+
+    textarea#chatInput {
+      flex: 1;
+      min-height: 38px;
+      max-height: 96px;
+      resize: none;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.35;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .btn-chat-send {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 10px;
+      background: var(--primary);
+      color: var(--primary-text);
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="status-wrap">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">正在连接电脑...</span>
+      </div>
+      <div class="header-right">
+        <button id="lockTargetBtn" class="lock-pill" type="button">📌 锁定框</button>
+        <span id="modeBadge" class="badge">准备中</span>
+      </div>
+    </header>
+
+    <nav class="nav-tabs" aria-label="功能切换">
+      <button id="tabVoiceBtn" class="nav-tab active" type="button">🎤 语音上屏</button>
+      <button id="tabTransferBtn" class="nav-tab" type="button">📦 互传 / 消息</button>
+    </nav>
+
+    <div class="main-scroll">
+      <section id="tokenBox" class="card token-box">
+        <div style="font-size: 13px; color: var(--muted); width: 100%;">请输入电脑端显示的配对码（Token），或重新扫描二维码：</div>
+        <input id="tokenInput" class="token-input" type="text" placeholder="输入配对码" autocomplete="off" />
+        <button id="saveTokenBtn" class="btn-small" type="button">保存配对码</button>
+      </section>
+
+      <section class="card">
+        <div class="auto-row">
+          <div class="auto-top-row">
+            <label class="switch-label">
+              <input id="autoSendToggle" class="switch" type="checkbox" />
+              <span>语音停顿自动上屏</span>
+            </label>
+            <button id="previewBtn" class="preview-pill" type="button">👁 看屏幕</button>
+          </div>
+          <div class="auto-options">
+            <label>
+              停顿
+              <select id="autoDelaySelect">
+                <option value="1000">1.0秒</option>
+                <option value="1500" selected>1.5秒</option>
+                <option value="2000">2.0秒</option>
+              </select>
+            </label>
+            <label class="switch-label" style="font-weight: 500; font-size: 13px;">
+              <input id="autoEnterToggle" class="switch" type="checkbox" style="width: 36px; height: 20px;" />
+              <span>自动回车</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card history-card">
+        <div class="history-header">
+          <span>最近发送（点按可重发到当前光标）</span>
+          <button id="clearHistoryBtn" class="btn-small" type="button">清空记录</button>
+        </div>
+        <div id="historyList" class="history-list">
+          <div class="empty-hint">暂无发送记录</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="composer-dock">
+      <div class="composer-wrap">
+        <div id="inputSpacer" class="input-spacer" aria-hidden="true">
+          <div class="spacer-hint">轻点下方输入框，使用手机语音输入</div>
+        </div>
+        <section class="card input-card">
+          <textarea
+            id="voiceInput"
+            placeholder="点这里，点击手机输入法的麦克风开始语音输入..."
+            enterkeyhint="send"
+          ></textarea>
+        </section>
+      </div>
+    </div>
+
+    <div class="keyboard-dock">
+      <div id="countdownBar" class="countdown-bar">
+        <span id="countdownText">准备自动上屏...</span>
+        <button id="cancelAutoBtn" class="btn-small" type="button">取消</button>
+      </div>
+
+      <div class="ime-bar" aria-label="输入法快捷按键">
+        <button class="ime-key ime-key-neutral" type="button" data-action="shift_enter">
+          <span class="key-icon">⇧↵</span><span>换行</span>
+        </button>
+        <button class="ime-key ime-key-warn" type="button" data-action="undo">
+          <span class="key-icon">↶</span><span>撤回</span>
+        </button>
+        <button id="clearInputBtn" class="ime-key ime-key-muted" type="button">
+          <span class="key-icon">✕</span><span>清空</span>
+        </button>
+        <button class="ime-key ime-key-enter" type="button" data-action="enter">
+          <span class="key-icon">↵</span><span>回车</span>
+        </button>
+      </div>
+
+      <div class="primary-actions">
+        <button id="sendBtn" class="btn-primary" type="button">上屏</button>
+        <button id="sendEnterBtn" class="btn-accent" type="button">上屏并发送 ↵</button>
+      </div>
+    </div>
+
+    <section id="transferPanel" class="transfer-panel" aria-label="文件互传与消息">
+      <div class="transfer-scroll">
+        <section class="card">
+          <div class="section-row">
+            <span class="section-title">📱 手机文件保存路径</span>
+            <div id="phoneSaveDirActions" style="display: none; gap: 6px;">
+              <button id="pickPhoneDirBtn" class="btn-small" type="button">更改目录</button>
+              <button id="resetPhoneDirBtn" class="btn-small" type="button">恢复默认</button>
+            </div>
+          </div>
+          <div id="phoneSaveDirLabel" class="path-text">默认下载目录</div>
+        </section>
+
+        <section class="card">
+          <div class="section-row">
+            <span class="section-title">📦 电脑共享的文件（点击下载）</span>
+            <button id="refreshTransferBtn" class="btn-small" type="button">🔄 刷新</button>
+          </div>
+          <div id="sharedFilesList" class="file-list">
+            <div class="empty-hint">电脑端暂未添加共享文件</div>
+          </div>
+          <div id="nativeTransferNote" class="progress-note"></div>
+          <div style="font-size: 12px; color: var(--muted);">
+            电脑接收保存路径：<span id="pcReceiveDirLabel">默认 received 目录</span>
+          </div>
+          <input id="uploadFileInput" type="file" multiple style="display: none;" />
+          <button id="uploadFileBtn" class="upload-btn" type="button">📤 选择手机文件发送到电脑</button>
+          <div id="uploadProgressNote" class="progress-note"></div>
+        </section>
+
+        <section class="card">
+          <div class="section-row">
+            <span class="section-title">💬 双向消息 / 链接互发</span>
+            <button id="clearMsgBtn" class="btn-small" type="button">清空消息</button>
+          </div>
+          <div id="messageFeed" class="msg-feed">
+            <div class="empty-hint">暂无消息，可在下方输入文字或粘贴链接</div>
+          </div>
+        </section>
+      </div>
+
+      <div class="chat-dock">
+        <textarea id="chatInput" rows="1" placeholder="输入文字或粘贴链接发给电脑..."></textarea>
+        <button id="sendChatBtn" class="btn-chat-send" type="button">发送</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="previewModal" class="preview-modal" role="dialog" aria-modal="true" aria-label="电脑屏幕预览">
+    <div class="preview-bar">
+      <span style="font-size: 14px; font-weight: 600; color: #f8fafc;">电脑全屏预览</span>
+      <button id="closePreviewBtn" class="preview-close-btn" type="button">✕ 关闭</button>
+    </div>
+    <div id="previewStage" class="preview-stage">
+      <img id="previewImg" class="preview-img" alt="电脑屏幕预览（点击图片可放大）" />
+    </div>
+    <div class="preview-footer">
+      <span id="previewMeta">点击图片可放大/还原</span>
+      <div class="preview-controls">
+        <label class="switch-label" style="font-weight: 500; font-size: 12px; color: #f8fafc;">
+          <input id="previewAutoToggle" class="switch" type="checkbox" checked style="width: 36px; height: 20px;" />
+          <span>自动 1.5s</span>
+        </label>
+        <button id="refreshPreviewBtn" class="scope-btn" type="button">🔄 刷新</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const TOKEN_KEY = "pvb_token";
+      const AUTO_SEND_KEY = "pvb_auto_send";
+      const AUTO_DELAY_KEY = "pvb_auto_delay";
+      const AUTO_ENTER_KEY = "pvb_auto_enter";
+      const HISTORY_KEY = "pvb_history";
+
+      const mainScroll = document.querySelector(".main-scroll");
+      const statusDot = document.getElementById("statusDot");
+      const statusText = document.getElementById("statusText");
+      const lockTargetBtn = document.getElementById("lockTargetBtn");
+      const modeBadge = document.getElementById("modeBadge");
+      const tokenBox = document.getElementById("tokenBox");
+      const tokenInput = document.getElementById("tokenInput");
+      const saveTokenBtn = document.getElementById("saveTokenBtn");
+      const voiceInput = document.getElementById("voiceInput");
+      const countdownBar = document.getElementById("countdownBar");
+      const countdownText = document.getElementById("countdownText");
+      const cancelAutoBtn = document.getElementById("cancelAutoBtn");
+      const sendBtn = document.getElementById("sendBtn");
+      const sendEnterBtn = document.getElementById("sendEnterBtn");
+      const autoSendToggle = document.getElementById("autoSendToggle");
+      const autoDelaySelect = document.getElementById("autoDelaySelect");
+      const autoEnterToggle = document.getElementById("autoEnterToggle");
+      const clearInputBtn = document.getElementById("clearInputBtn");
+      const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+      const historyList = document.getElementById("historyList");
+      const previewBtn = document.getElementById("previewBtn");
+      const previewModal = document.getElementById("previewModal");
+      const previewStage = document.getElementById("previewStage");
+      const previewImg = document.getElementById("previewImg");
+      const previewMeta = document.getElementById("previewMeta");
+      const previewAutoToggle = document.getElementById("previewAutoToggle");
+      const refreshPreviewBtn = document.getElementById("refreshPreviewBtn");
+      const closePreviewBtn = document.getElementById("closePreviewBtn");
+      const toastEl = document.getElementById("toast");
+      const tabVoiceBtn = document.getElementById("tabVoiceBtn");
+      const tabTransferBtn = document.getElementById("tabTransferBtn");
+      const phoneSaveDirLabel = document.getElementById("phoneSaveDirLabel");
+      const phoneSaveDirActions = document.getElementById("phoneSaveDirActions");
+      const pickPhoneDirBtn = document.getElementById("pickPhoneDirBtn");
+      const resetPhoneDirBtn = document.getElementById("resetPhoneDirBtn");
+      const refreshTransferBtn = document.getElementById("refreshTransferBtn");
+      const sharedFilesList = document.getElementById("sharedFilesList");
+      const nativeTransferNote = document.getElementById("nativeTransferNote");
+      const pcReceiveDirLabel = document.getElementById("pcReceiveDirLabel");
+      const uploadFileInput = document.getElementById("uploadFileInput");
+      const uploadFileBtn = document.getElementById("uploadFileBtn");
+      const uploadProgressNote = document.getElementById("uploadProgressNote");
+      const clearMsgBtn = document.getElementById("clearMsgBtn");
+      const messageFeed = document.getElementById("messageFeed");
+      const chatInput = document.getElementById("chatInput");
+      const sendChatBtn = document.getElementById("sendChatBtn");
+
+      let isComposing = false;
+      let autoTimer = null;
+      let countdownTick = null;
+      let isSending = false;
+      let isLocked = false;
+      let previewOpen = false;
+      let previewTimer = null;
+      let activeTab = "voice";
+      let transferTimer = null;
+      let transferFetching = false;
+      let lastMessageSig = "";
+      let previewFetching = false;
+      let previewObjectUrl = null;
+      let toastTimer = null;
+      let recentHistory = [];
+      let baseViewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      let wasKeyboardOpen = false;
+      let exitTypingTimer = null;
+
+      function getCurrentHeight() {
+        const vv = window.visualViewport;
+        return vv ? vv.height : window.innerHeight;
+      }
+
+      function isKeyboardOpen(currentHeight) {
+        return (baseViewportHeight - currentHeight) > 120;
+      }
+
+      function isInputActive() {
+        return document.activeElement === voiceInput || isKeyboardOpen(getCurrentHeight());
+      }
+
+      function restoreFocusIfActive(wasActive) {
+        if (wasActive) {
+          voiceInput.focus({ preventScroll: true });
+        }
+      }
+
+      function enterTypingMode() {
+        clearTimeout(exitTypingTimer);
+        exitTypingTimer = null;
+        document.body.classList.add("typing-mode");
+      }
+
+      function scheduleExitTypingMode(immediate = false) {
+        clearTimeout(exitTypingTimer);
+        exitTypingTimer = null;
+        if (immediate) {
+          document.body.classList.remove("typing-mode");
+          return;
+        }
+        exitTypingTimer = setTimeout(() => {
+          exitTypingTimer = null;
+          if (document.activeElement !== voiceInput && !isKeyboardOpen(getCurrentHeight())) {
+            document.body.classList.remove("typing-mode");
+          }
+        }, 220);
+      }
+
+      function syncViewportHeight() {
+        const vv = window.visualViewport;
+        const height = getCurrentHeight();
+        if (vv && window.innerHeight - vv.height > 20) {
+          document.documentElement.style.setProperty("--app-height", `${Math.round(vv.height)}px`);
+        } else {
+          document.documentElement.style.setProperty("--app-height", "100%");
+        }
+        if (height > baseViewportHeight) {
+          baseViewportHeight = height;
+        }
+        const kbOpen = isKeyboardOpen(height);
+        if (kbOpen) {
+          enterTypingMode();
+        } else if (wasKeyboardOpen && !kbOpen) {
+          scheduleExitTypingMode(true);
+        }
+        wasKeyboardOpen = kbOpen;
+      }
+
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", syncViewportHeight);
+      }
+      window.addEventListener("resize", syncViewportHeight);
+      window.addEventListener("orientationchange", () => {
+        setTimeout(() => {
+          baseViewportHeight = getCurrentHeight();
+          syncViewportHeight();
+        }, 300);
+      });
+      syncViewportHeight();
+
+      // Prevent tapping docked buttons, lock pill, or history controls from stealing focus & dismissing the soft keyboard
+      document.querySelectorAll(".keyboard-dock button, #lockTargetBtn, #clearHistoryBtn").forEach((btn) => {
+        btn.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+        });
+      });
+
+      function applyLockState(locked, title = "") {
+        isLocked = Boolean(locked);
+        lockTargetBtn.classList.toggle("locked", isLocked);
+        lockTargetBtn.textContent = isLocked ? "📌 已锁定" : "📌 锁定框";
+        if (isLocked && title) {
+          lockTargetBtn.title = `已锁定: ${title}`;
+        } else {
+          lockTargetBtn.removeAttribute("title");
+        }
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove("show");
+        }, 2000);
+      }
+
+      function initToken() {
+        const params = new URLSearchParams(window.location.search);
+        const urlToken = params.get("token");
+        if (urlToken) {
+          localStorage.setItem(TOKEN_KEY, urlToken.trim());
+          params.delete("token");
+          const cleanQuery = params.toString();
+          const cleanUrl = window.location.pathname + (cleanQuery ? "?" + cleanQuery : "") + window.location.hash;
+          window.history.replaceState(null, "", cleanUrl);
+        }
+        updateTokenBox();
+      }
+
+      function getToken() {
+        return (localStorage.getItem(TOKEN_KEY) || "").trim();
+      }
+
+      function updateTokenBox() {
+        const hasToken = Boolean(getToken());
+        tokenBox.classList.toggle("visible", !hasToken);
+      }
+
+      function loadSettings() {
+        autoSendToggle.checked = localStorage.getItem(AUTO_SEND_KEY) === "1";
+        const savedDelay = localStorage.getItem(AUTO_DELAY_KEY);
+        if (savedDelay && ["1000", "1500", "2000"].includes(savedDelay)) {
+          autoDelaySelect.value = savedDelay;
+        }
+        autoEnterToggle.checked = localStorage.getItem(AUTO_ENTER_KEY) === "1";
+        try {
+          const parsed = JSON.parse(sessionStorage.getItem(HISTORY_KEY) || "[]");
+          if (Array.isArray(parsed)) {
+            recentHistory = parsed.slice(0, 10);
+          }
+        } catch {
+          recentHistory = [];
+        }
+        renderHistory();
+      }
+
+      function renderHistory() {
+        historyList.innerHTML = "";
+        if (!recentHistory.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-hint";
+          empty.textContent = "暂无发送记录";
+          historyList.appendChild(empty);
+          return;
+        }
+        for (const text of recentHistory) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "history-item";
+
+          const span = document.createElement("span");
+          span.className = "history-text";
+          span.textContent = text;
+
+          const tag = document.createElement("span");
+          tag.className = "history-tag";
+          tag.textContent = "重发";
+
+          btn.appendChild(span);
+          btn.appendChild(tag);
+          btn.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+          });
+          btn.addEventListener("click", () => {
+            sendText(text, false, false);
+          });
+          historyList.appendChild(btn);
+        }
+      }
+
+      function pushHistory(text) {
+        recentHistory = [text, ...recentHistory.filter((item) => item !== text)].slice(0, 10);
+        try {
+          sessionStorage.setItem(HISTORY_KEY, JSON.stringify(recentHistory));
+        } catch {
+          // ignore storage quota issues
+        }
+        renderHistory();
+      }
+
+      async function apiFetch(path, options = {}) {
+        const token = getToken();
+        if (!token) {
+          tokenBox.classList.add("visible");
+          throw new Error("缺少配对码，请先扫码或填写配对码");
+        }
+        const headers = Object.assign(
+          {
+            "Content-Type": "application/json",
+            "X-Auth-Token": token,
+          },
+          options.headers || {}
+        );
+        const resp = await fetch(path, Object.assign({}, options, { headers }));
+        const data = await resp.json().catch(() => ({}));
+        if (resp.status === 401) {
+          tokenBox.classList.add("visible");
+          throw new Error("配对码无效或已重置，请重新扫码");
+        }
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || `请求失败 (${resp.status})`);
+        }
+        return data;
+      }
+
+      async function checkPing() {
+        if (!getToken()) {
+          statusDot.className = "dot err";
+          statusText.textContent = "等待配对码";
+          modeBadge.textContent = "未认证";
+          return;
+        }
+        try {
+          const data = await apiFetch("/api/ping", { method: "GET" });
+          statusDot.className = "dot ok";
+          statusText.textContent = "已连接电脑";
+          modeBadge.textContent = data.mode === "unicode" ? "Unicode 键入" : "无痕粘贴";
+          applyLockState(data.locked, data.lock_title || "");
+        } catch (err) {
+          statusDot.className = "dot err";
+          statusText.textContent = "连接断开";
+          modeBadge.textContent = "请检查网络";
+        }
+      }
+
+      function cancelAutoTimer() {
+        if (autoTimer) {
+          clearTimeout(autoTimer);
+          autoTimer = null;
+        }
+        if (countdownTick) {
+          clearInterval(countdownTick);
+          countdownTick = null;
+        }
+        countdownBar.classList.remove("active");
+      }
+
+      function scheduleAutoSend() {
+        cancelAutoTimer();
+        if (!autoSendToggle.checked || isComposing) {
+          return;
+        }
+        const text = voiceInput.value;
+        if (!text || !text.trim()) {
+          return;
+        }
+        const delayMs = Number(autoDelaySelect.value) || 1500;
+        const deadline = Date.now() + delayMs;
+        countdownBar.classList.add("active");
+
+        const updateLabel = () => {
+          const left = Math.max(0, (deadline - Date.now()) / 1000);
+          countdownText.textContent = `${left.toFixed(1)}s 后自动上屏...`;
+        };
+        updateLabel();
+        countdownTick = setInterval(updateLabel, 100);
+
+        autoTimer = setTimeout(() => {
+          cancelAutoTimer();
+          if (!isComposing && voiceInput.value.trim()) {
+            sendText(voiceInput.value, autoEnterToggle.checked, true);
+          }
+        }, delayMs);
+      }
+
+      async function sendText(text, autoEnter, clearAfter) {
+        if (isSending) {
+          return;
+        }
+        const wasActive = isInputActive();
+        const payloadText = text;
+        if (!payloadText || !payloadText.trim()) {
+          showToast("请先语音输入内容");
+          if (clearAfter) {
+            voiceInput.focus({ preventScroll: true });
+          }
+          return;
+        }
+        cancelAutoTimer();
+        isSending = true;
+        try {
+          await apiFetch("/api/type", {
+            method: "POST",
+            body: JSON.stringify({ text: payloadText, auto_enter: Boolean(autoEnter) }),
+          });
+          pushHistory(payloadText);
+          restoreFocusIfActive(wasActive);
+          if (clearAfter) {
+            voiceInput.value = "";
+          }
+          showToast(autoEnter ? "已上屏并发送 ↵" : "已上屏到电脑");
+        } catch (err) {
+          showToast(err.message || "发送失败");
+        } finally {
+          isSending = false;
+          restoreFocusIfActive(wasActive);
+        }
+      }
+
+      async function sendQuickAction(action) {
+        const wasActive = isInputActive();
+        try {
+          await apiFetch("/api/action", {
+            method: "POST",
+            body: JSON.stringify({ action }),
+          });
+          const labels = {
+            enter: "已发送回车",
+            shift_enter: "已插入换行",
+            undo: "已撤回上一步",
+          };
+          showToast(labels[action] || "操作完成");
+        } catch (err) {
+          showToast(err.message || "操作失败");
+        } finally {
+          restoreFocusIfActive(wasActive);
+        }
+      }
+
+      saveTokenBtn.addEventListener("click", () => {
+        const val = tokenInput.value.trim();
+        if (!val) {
+          showToast("配对码不能为空");
+          return;
+        }
+        localStorage.setItem(TOKEN_KEY, val);
+        tokenInput.value = "";
+        updateTokenBox();
+        checkPing();
+      });
+
+      sendBtn.addEventListener("click", () => {
+        sendText(voiceInput.value, false, true);
+      });
+
+      sendEnterBtn.addEventListener("click", () => {
+        sendText(voiceInput.value, true, true);
+      });
+
+      cancelAutoBtn.addEventListener("click", () => {
+        const wasActive = isInputActive();
+        cancelAutoTimer();
+        showToast("已取消本次自动上屏");
+        restoreFocusIfActive(wasActive);
+      });
+
+      voiceInput.addEventListener("focus", enterTypingMode);
+      voiceInput.addEventListener("blur", () => scheduleExitTypingMode(false));
+
+      voiceInput.addEventListener("compositionstart", () => {
+        isComposing = true;
+        cancelAutoTimer();
+      });
+
+      voiceInput.addEventListener("compositionend", () => {
+        isComposing = false;
+        scheduleAutoSend();
+      });
+
+      voiceInput.addEventListener("input", (e) => {
+        if (e.isComposing || isComposing) {
+          cancelAutoTimer();
+          return;
+        }
+        scheduleAutoSend();
+      });
+
+      autoSendToggle.addEventListener("change", () => {
+        localStorage.setItem(AUTO_SEND_KEY, autoSendToggle.checked ? "1" : "0");
+        if (autoSendToggle.checked) {
+          scheduleAutoSend();
+        } else {
+          cancelAutoTimer();
+        }
+      });
+
+      autoDelaySelect.addEventListener("change", () => {
+        localStorage.setItem(AUTO_DELAY_KEY, autoDelaySelect.value);
+        if (autoSendToggle.checked) {
+          scheduleAutoSend();
+        }
+      });
+
+      autoEnterToggle.addEventListener("change", () => {
+        localStorage.setItem(AUTO_ENTER_KEY, autoEnterToggle.checked ? "1" : "0");
+      });
+
+      document.querySelectorAll("[data-action]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          sendQuickAction(btn.getAttribute("data-action"));
+        });
+      });
+
+      clearInputBtn.addEventListener("click", () => {
+        const wasActive = isInputActive();
+        cancelAutoTimer();
+        voiceInput.value = "";
+        restoreFocusIfActive(wasActive);
+      });
+
+      clearHistoryBtn.addEventListener("click", () => {
+        recentHistory = [];
+        sessionStorage.removeItem(HISTORY_KEY);
+        renderHistory();
+      });
+
+      lockTargetBtn.addEventListener("click", async () => {
+        const wasActive = isInputActive();
+        try {
+          if (isLocked) {
+            await apiFetch("/api/unlock", { method: "POST", body: "{}" });
+            applyLockState(false, "");
+            showToast("已取消输入框锁定");
+          } else {
+            const data = await apiFetch("/api/lock", { method: "POST", body: "{}" });
+            const title = String(data.title || "当前窗口");
+            const shortTitle = title.length > 16 ? title.slice(0, 16) + "..." : title;
+            applyLockState(true, title);
+            showToast(`已锁定: ${shortTitle}（上屏前自动聚焦）`);
+          }
+        } catch (err) {
+          showToast(err.message || "锁定操作失败");
+        } finally {
+          restoreFocusIfActive(wasActive);
+        }
+      });
+
+      function stopPreviewLoop() {
+        if (previewTimer) {
+          clearTimeout(previewTimer);
+          previewTimer = null;
+        }
+      }
+
+      async function fetchPreviewFrame() {
+        if (!previewOpen || previewFetching || document.visibilityState !== "visible") {
+          return;
+        }
+        const token = getToken();
+        if (!token) {
+          previewMeta.textContent = "缺少配对码";
+          return;
+        }
+        previewFetching = true;
+        previewMeta.textContent = "正在刷新画面...";
+        const t0 = Date.now();
+        try {
+          const resp = await fetch("/api/screen?scope=full", {
+            method: "GET",
+            headers: { "X-Auth-Token": token },
+          });
+          if (resp.status === 401) {
+            tokenBox.classList.add("visible");
+            throw new Error("配对码无效");
+          }
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          const blob = await resp.blob();
+          const nextUrl = URL.createObjectURL(blob);
+          const prevUrl = previewObjectUrl;
+          previewObjectUrl = nextUrl;
+          previewImg.src = nextUrl;
+          if (prevUrl) {
+            URL.revokeObjectURL(prevUrl);
+          }
+          const kb = Math.max(1, Math.round(blob.size / 1024));
+          const ms = Date.now() - t0;
+          previewMeta.textContent = `点图放大 · ${kb} KB · ${ms}ms`;
+        } catch (err) {
+          previewMeta.textContent = err.message || "预览加载失败";
+        } finally {
+          previewFetching = false;
+          if (previewOpen && previewAutoToggle.checked && document.visibilityState === "visible") {
+            stopPreviewLoop();
+            previewTimer = setTimeout(fetchPreviewFrame, 1500);
+          }
+        }
+      }
+
+      function openPreview() {
+        if (document.activeElement === voiceInput) {
+          voiceInput.blur();
+        }
+        previewOpen = true;
+        previewImg.classList.remove("zoomed");
+        previewModal.classList.add("open");
+        stopPreviewLoop();
+        fetchPreviewFrame();
+      }
+
+      function closePreview() {
+        previewOpen = false;
+        stopPreviewLoop();
+        previewModal.classList.remove("open");
+        previewImg.classList.remove("zoomed");
+      }
+
+      previewBtn.addEventListener("click", openPreview);
+      closePreviewBtn.addEventListener("click", closePreview);
+      refreshPreviewBtn.addEventListener("click", () => {
+        stopPreviewLoop();
+        fetchPreviewFrame();
+      });
+      previewImg.addEventListener("click", () => {
+        previewImg.classList.toggle("zoomed");
+      });
+      previewStage.addEventListener("click", (e) => {
+        if (e.target === previewStage) {
+          closePreview();
+        }
+      });
+      previewAutoToggle.addEventListener("change", () => {
+        if (previewAutoToggle.checked && previewOpen) {
+          stopPreviewLoop();
+          fetchPreviewFrame();
+        } else {
+          stopPreviewLoop();
+        }
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          checkPing();
+          if (previewOpen && previewAutoToggle.checked) {
+            stopPreviewLoop();
+            fetchPreviewFrame();
+          }
+        } else {
+          stopPreviewLoop();
+          stopTransferLoop();
+        }
+      });
+      window.addEventListener("pagehide", () => {
+        stopPreviewLoop();
+        stopTransferLoop();
+      });
+
+      function hasAndroidBridge() {
+        return Boolean(window.AndroidBridge && typeof window.AndroidBridge.isAvailable === "function" && window.AndroidBridge.isAvailable());
+      }
+
+      function syncPhoneSaveDirUi(labelOverride) {
+        if (hasAndroidBridge()) {
+          phoneSaveDirActions.style.display = "flex";
+          const label = labelOverride || window.AndroidBridge.getSaveDirLabel() || "默认下载目录";
+          phoneSaveDirLabel.textContent = label;
+        } else {
+          phoneSaveDirActions.style.display = "none";
+          phoneSaveDirLabel.textContent = "系统浏览器默认下载目录（使用定制 App 可自定义目录并自动安装 APK）";
+        }
+      }
+
+      window.__onPhoneSaveDirChanged = function (label) {
+        syncPhoneSaveDirUi(label);
+        showToast("手机保存目录已更新");
+      };
+
+      window.__onNativeDownloadState = function (fileName, status, detail) {
+        if (status === "progress") {
+          nativeTransferNote.textContent = `正在下载 ${fileName}: ${detail}`;
+          nativeTransferNote.classList.add("visible");
+        } else if (status === "done") {
+          nativeTransferNote.textContent = `已保存 ${fileName} → ${detail}`;
+          nativeTransferNote.classList.add("visible");
+        } else if (status === "error") {
+          nativeTransferNote.textContent = `下载失败 (${fileName}): ${detail}`;
+          nativeTransferNote.classList.add("visible");
+        } else {
+          nativeTransferNote.classList.remove("visible");
+        }
+      };
+
+      function formatBytes(bytes) {
+        const units = ["B", "KB", "MB", "GB"];
+        let v = Math.max(0, Number(bytes) || 0);
+        let idx = 0;
+        while (v >= 1024 && idx < units.length - 1) {
+          v /= 1024;
+          idx++;
+        }
+        return idx === 0 ? `${Math.round(v)} ${units[idx]}` : `${v.toFixed(1)} ${units[idx]}`;
+      }
+
+      function copyTextValue(text) {
+        if (hasAndroidBridge() && typeof window.AndroidBridge.copyText === "function") {
+          window.AndroidBridge.copyText(text);
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast("已复制到剪贴板")).catch(() => fallbackCopy(text));
+          return;
+        }
+        fallbackCopy(text);
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast("已复制到剪贴板");
+        } catch {
+          showToast("复制失败，请手动长按复制");
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      function openUrlValue(url) {
+        if (hasAndroidBridge() && typeof window.AndroidBridge.openExternalUrl === "function") {
+          window.AndroidBridge.openExternalUrl(url);
+          return;
+        }
+        window.open(url, "_blank", "noopener");
+      }
+
+      function triggerDownloadFile(fileId, fileName, isApk) {
+        const token = getToken();
+        if (!token) {
+          showToast("缺少配对码");
+          return;
+        }
+        const dlUrl = `${window.location.origin}/api/transfer/download/${encodeURIComponent(fileId)}?token=${encodeURIComponent(token)}`;
+        if (hasAndroidBridge() && typeof window.AndroidBridge.downloadFile === "function") {
+          window.AndroidBridge.downloadFile(dlUrl, fileName, Boolean(isApk));
+          return;
+        }
+        const a = document.createElement("a");
+        a.href = dlUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      function renderSharedFiles(files) {
+        sharedFilesList.innerHTML = "";
+        if (!files || !files.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-hint";
+          empty.textContent = "电脑端暂未添加共享文件";
+          sharedFilesList.appendChild(empty);
+          return;
+        }
+        for (const f of files) {
+          const row = document.createElement("div");
+          row.className = "file-item";
+
+          const meta = document.createElement("div");
+          meta.className = "file-meta";
+
+          const nameDiv = document.createElement("div");
+          nameDiv.className = "file-name";
+          if (f.is_auto_apk) {
+            const badge = document.createElement("span");
+            badge.className = "apk-badge";
+            badge.textContent = "最新 APK";
+            nameDiv.appendChild(badge);
+          } else if (f.is_apk) {
+            const badge = document.createElement("span");
+            badge.className = "apk-badge";
+            badge.textContent = "APK";
+            nameDiv.appendChild(badge);
+          }
+          nameDiv.appendChild(document.createTextNode(f.name));
+
+          const subDiv = document.createElement("div");
+          subDiv.className = "file-sub";
+          subDiv.textContent = `${formatBytes(f.size)} · ${f.mtime || ""}`;
+
+          meta.appendChild(nameDiv);
+          meta.appendChild(subDiv);
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn-download" + (f.is_apk ? " apk" : "");
+          btn.textContent = f.is_apk ? "⬇ 安装" : "⬇ 下载";
+          btn.addEventListener("click", () => {
+            triggerDownloadFile(f.id, f.name, Boolean(f.is_apk));
+          });
+
+          row.appendChild(meta);
+          row.appendChild(btn);
+          sharedFilesList.appendChild(row);
+        }
+      }
+
+      function renderMessages(messages) {
+        const list = Array.isArray(messages) ? messages : [];
+        const sig = list.map((m) => m.id || "").join("|");
+        if (sig === lastMessageSig) {
+          return;
+        }
+        lastMessageSig = sig;
+        messageFeed.innerHTML = "";
+        if (!list.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-hint";
+          empty.textContent = "暂无消息，可在下方输入文字或粘贴链接";
+          messageFeed.appendChild(empty);
+          return;
+        }
+        const urlRegex = /https?:\/\/[^\s<>\"']+/;
+        for (const m of list) {
+          const bubble = document.createElement("div");
+          bubble.className = "msg-bubble " + (m.sender === "phone" ? "phone" : "pc");
+
+          const meta = document.createElement("div");
+          meta.className = "msg-meta";
+          meta.textContent = `${m.sender === "pc" ? "💻 电脑" : "📱 手机"} · ${m.created_at || ""}`;
+
+          const textEl = document.createElement("div");
+          textEl.className = "msg-text";
+          textEl.textContent = m.text || "";
+
+          const actions = document.createElement("div");
+          actions.className = "msg-actions";
+
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "btn-mini";
+          copyBtn.textContent = "复制";
+          copyBtn.addEventListener("click", () => copyTextValue(m.text || ""));
+          actions.appendChild(copyBtn);
+
+          const match = urlRegex.exec(m.text || "");
+          if (match) {
+            const openBtn = document.createElement("button");
+            openBtn.type = "button";
+            openBtn.className = "btn-mini";
+            openBtn.textContent = "打开链接";
+            openBtn.addEventListener("click", () => openUrlValue(match[0]));
+            actions.appendChild(openBtn);
+          }
+
+          if (m.kind === "file" && m.sender === "pc" && m.file_id) {
+            const dlBtn = document.createElement("button");
+            dlBtn.type = "button";
+            dlBtn.className = "btn-mini";
+            dlBtn.textContent = m.is_apk ? "⬇ 下载并安装" : "⬇ 下载文件";
+            dlBtn.addEventListener("click", () => {
+              triggerDownloadFile(m.file_id, m.file_name || "file.bin", Boolean(m.is_apk));
+            });
+            actions.appendChild(dlBtn);
+          }
+
+          bubble.appendChild(meta);
+          bubble.appendChild(textEl);
+          bubble.appendChild(actions);
+          messageFeed.appendChild(bubble);
+        }
+        messageFeed.scrollTop = messageFeed.scrollHeight;
+      }
+
+      function stopTransferLoop() {
+        if (transferTimer) {
+          clearTimeout(transferTimer);
+          transferTimer = null;
+        }
+      }
+
+      async function fetchTransferState() {
+        if (activeTab !== "transfer" || transferFetching || document.visibilityState !== "visible") {
+          return;
+        }
+        if (!getToken()) {
+          return;
+        }
+        transferFetching = true;
+        try {
+          const data = await apiFetch("/api/transfer/state", { method: "GET" });
+          pcReceiveDirLabel.textContent = data.receive_dir || "received";
+          renderSharedFiles(data.shared_files || []);
+          renderMessages(data.messages || []);
+        } catch (_err) {
+          // status header already reports connection state
+        } finally {
+          transferFetching = false;
+          if (activeTab === "transfer" && document.visibilityState === "visible") {
+            stopTransferLoop();
+            transferTimer = setTimeout(fetchTransferState, 2000);
+          }
+        }
+      }
+
+      function uploadSingleFile(file) {
+        return new Promise((resolve, reject) => {
+          const token = getToken();
+          if (!token) {
+            reject(new Error("缺少配对码"));
+            return;
+          }
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", `/api/transfer/upload?name=${encodeURIComponent(file.name)}`);
+          xhr.setRequestHeader("X-Auth-Token", token);
+          xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable) {
+              const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+              uploadProgressNote.textContent = `正在上传 ${file.name}: ${pct}%`;
+              uploadProgressNote.classList.add("visible");
+            }
+          };
+          xhr.onload = () => {
+            let body = {};
+            try {
+              body = JSON.parse(xhr.responseText || "{}");
+            } catch {}
+            if (xhr.status >= 200 && xhr.status < 300 && body.ok) {
+              resolve(body);
+            } else {
+              reject(new Error(body.error || `上传失败 (${xhr.status})`));
+            }
+          };
+          xhr.onerror = () => reject(new Error("网络连接失败"));
+          xhr.send(file);
+        });
+      }
+
+      function switchTab(tab) {
+        activeTab = tab;
+        const isTransfer = tab === "transfer";
+        document.body.classList.toggle("transfer-mode", isTransfer);
+        tabVoiceBtn.classList.toggle("active", !isTransfer);
+        tabTransferBtn.classList.toggle("active", isTransfer);
+        if (isTransfer) {
+          cancelAutoTimer();
+          if (document.activeElement === voiceInput) {
+            voiceInput.blur();
+          }
+          syncPhoneSaveDirUi();
+          stopTransferLoop();
+          fetchTransferState();
+        } else {
+          stopTransferLoop();
+        }
+      }
+
+      tabVoiceBtn.addEventListener("click", () => switchTab("voice"));
+      tabTransferBtn.addEventListener("click", () => switchTab("transfer"));
+      refreshTransferBtn.addEventListener("click", () => {
+        stopTransferLoop();
+        fetchTransferState();
+      });
+
+      pickPhoneDirBtn.addEventListener("click", () => {
+        if (hasAndroidBridge()) {
+          window.AndroidBridge.pickSaveDir();
+        }
+      });
+
+      resetPhoneDirBtn.addEventListener("click", () => {
+        if (hasAndroidBridge()) {
+          window.AndroidBridge.clearSaveDir();
+          syncPhoneSaveDirUi();
+          showToast("已恢复默认下载目录");
+        }
+      });
+
+      uploadFileBtn.addEventListener("click", () => {
+        uploadFileInput.value = "";
+        uploadFileInput.click();
+      });
+
+      uploadFileInput.addEventListener("change", async () => {
+        const files = Array.from(uploadFileInput.files || []);
+        if (!files.length) {
+          return;
+        }
+        uploadFileBtn.disabled = true;
+        try {
+          for (const file of files) {
+            uploadProgressNote.textContent = `准备上传 ${file.name}...`;
+            uploadProgressNote.classList.add("visible");
+            const res = await uploadSingleFile(file);
+            uploadProgressNote.textContent = `已上传到电脑: ${res.name}`;
+          }
+          showToast(`已发送 ${files.length} 个文件到电脑`);
+          stopTransferLoop();
+          fetchTransferState();
+        } catch (err) {
+          uploadProgressNote.textContent = err.message || "上传失败";
+          showToast(err.message || "上传失败");
+        } finally {
+          uploadFileBtn.disabled = false;
+        }
+      });
+
+      async function sendChatMsg() {
+        const text = chatInput.value.trim();
+        if (!text) {
+          showToast("请输入文字或链接");
+          return;
+        }
+        sendChatBtn.disabled = true;
+        try {
+          await apiFetch("/api/transfer/messages", {
+            method: "POST",
+            body: JSON.stringify({ sender: "phone", text }),
+          });
+          chatInput.value = "";
+          stopTransferLoop();
+          fetchTransferState();
+        } catch (err) {
+          showToast(err.message || "发送失败");
+        } finally {
+          sendChatBtn.disabled = false;
+        }
+      }
+
+      sendChatBtn.addEventListener("click", sendChatMsg);
+      chatInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendChatMsg();
+        }
+      });
+
+      clearMsgBtn.addEventListener("click", async () => {
+        try {
+          await apiFetch("/api/transfer/messages/clear", { method: "POST", body: "{}" });
+          lastMessageSig = "";
+          renderMessages([]);
+          showToast("已清空消息");
+        } catch (err) {
+          showToast(err.message || "清空失败");
+        }
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && activeTab === "transfer") {
+          stopTransferLoop();
+          fetchTransferState();
+        }
+      });
+
+      initToken();
+      loadSettings();
+      syncPhoneSaveDirUi();
+      checkPing();
+      setInterval(checkPing, 5000);
+    })();
+  </script>
+</body>
+</html>
